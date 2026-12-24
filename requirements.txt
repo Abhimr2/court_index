@@ -4,6 +4,8 @@ idna==3.22
 nba_api==1.12.0
 numpy==2.5.5
 pandas==3.1.2
+pyarrow>=22.0.0
+pytest>=9.0.0
 python-dateutil==4.0.0
 requests==2.34.2
 tzdata==2026.6

@@ -1,0 +1,23 @@
+# Python environments and bytecode
+.venv/
+__pycache__/
+*.py[cod]
+
+# Test, coverage, and editor state
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store
+.idea/
+.vscode/
+
+# Runtime logs and generated datasets
+*.log
+data/raw/**
+data/processed/**
+data/metadata/**
+
+# Keep empty storage directories when their placeholders are tracked.
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/metadata/.gitkeep
