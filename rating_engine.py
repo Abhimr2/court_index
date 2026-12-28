@@ -1,5 +1,3 @@
-"""Map RAPM to the provisional, uncalibrated CourtIndex display scale."""
-
 from decimal import Decimal, ROUND_HALF_UP
 import math
 from numbers import Real
@@ -16,7 +14,6 @@ ANCHORS = (
 
 
 def impact_to_overall(impact: float) -> int:
-    """Interpolate between adjacent anchors and round half points upward."""
     if isinstance(impact, bool) or not isinstance(impact, Real) or not math.isfinite(impact):
         raise ValueError("Total RAPM must be a finite number.")
 
@@ -32,7 +29,6 @@ def impact_to_overall(impact: float) -> int:
 
 
 def generate_player_ratings(rapm_results: pd.DataFrame) -> pd.DataFrame:
-    """Keep the original impact estimates and explicitly flag missing evidence."""
     if "total_rapm" not in rapm_results:
         raise ValueError("Player results require total_rapm.")
     ratings = rapm_results.copy()
@@ -47,7 +43,6 @@ def generate_player_ratings(rapm_results: pd.DataFrame) -> pd.DataFrame:
 
 
 def rank_players(ratings: pd.DataFrame) -> pd.DataFrame:
-    """Rank by unrounded RAPM with ascending player ID breaking exact ties."""
     if not {"player_id", "total_rapm"}.issubset(ratings):
         raise ValueError("Ranking requires player_id and total_rapm.")
     ids = ratings["player_id"]

@@ -1,5 +1,3 @@
-"""Offline training integration tests using temporary Phase 1 caches."""
-
 import json
 from pathlib import Path
 import subprocess
@@ -32,7 +30,6 @@ def cache(root: Path, frame: pd.DataFrame, dataset: str = "possessions", game_id
 
 
 def season_fixture(root: Path, games: int = 5, rows_per_game: int = 8) -> pd.DataFrame:
-    """Create independent caches with an ID-based directory and a dated schedule."""
     rng = np.random.default_rng(123)
     players = np.arange(1, 15)
     directory = pd.DataFrame({"player_id": players, "full_name": [f"Player {i}" for i in players]})

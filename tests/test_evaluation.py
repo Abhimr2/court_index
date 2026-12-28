@@ -1,5 +1,3 @@
-"""Chronological evaluation with hand-checkable baselines and holdouts."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -9,7 +7,6 @@ from lineup_collection import PLAYER_COLUMNS
 
 
 def games(count: int) -> pd.DataFrame:
-    """Each date has one game. Team A scores twice as much as team B."""
     rows = []
     for day in range(count):
         for team, lineup in [(1, [*range(1, 11)]), (2, [*range(6, 11), *range(1, 6)])]:

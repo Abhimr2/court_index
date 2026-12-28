@@ -1,10 +1,3 @@
-"""Shared infrastructure for the CourtIndex Phase 1 data pipeline.
-
-Collectors provide zero-argument callables for network operations; this module
-handles pacing, bounded retries, deterministic paths, atomic writes, and cache
-validation without knowing about a particular NBA endpoint.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
@@ -50,21 +43,15 @@ T = TypeVar("T")
 
 
 class CollectionError(RuntimeError):
-    """Raised after a transient collection operation exhausts its retries."""
+    pass
 
 
 class TransientRequestError(RuntimeError):
-    """A provider failure that callers explicitly mark as safe to retry."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class RequestConfig:
-    """Network timeout, retry, backoff, and pacing settings.
-
-    ``max_retries`` counts retries after the first attempt. For example,
-    ``max_retries=3`` permits no more than four total attempts.
-    """
-
     timeout: float = 30.0
     max_retries: int = 3
     backoff_factor: float = 1.0
@@ -86,13 +73,6 @@ class RequestConfig:
 
 
 class RequestPacer:
-    """Serialize request starts within this Python process.
-
-    A thread lock is sufficient for the Phase 1 single-process CLI and also
-    prevents concurrent worker threads from starting requests too close
-    together. This is deliberately not a distributed rate limiter.
-    """
-
     def __init__(
         self,
         min_interval: float = 0.6,
@@ -109,8 +89,6 @@ class RequestPacer:
         self._last_request_started: float | None = None
 
     def wait(self, min_interval: float | None = None) -> None:
-        """Wait until a request may start, then reserve that start time."""
-
         interval = self.min_interval if min_interval is None else float(min_interval)
         if not math.isfinite(interval) or interval < 0:
             raise ValueError("min_interval must be a non-negative finite number")
@@ -140,8 +118,6 @@ def _is_transient_exception(error: BaseException) -> bool:
 
 
 def _retry_after_seconds(error: BaseException) -> float | None:
-    """Return a non-negative numeric Retry-After delay when one is supplied."""
-
     if not isinstance(error, requests.HTTPError) or error.response is None:
         return None
     value = error.response.headers.get("Retry-After")
@@ -162,13 +138,6 @@ def request_with_retry(
     sleep: Callable[[float], None] | None = None,
     pacer: RequestPacer | None = None,
 ) -> T:
-    """Run a paced operation and retry only documented transient failures.
-
-    Permanent HTTP 4xx responses, invalid arguments, and schema errors escape
-    immediately. Exponential backoff is capped at 60 seconds; a provider's
-    numeric ``Retry-After`` value may require a longer wait.
-    """
-
     if not callable(operation):
         raise TypeError("operation must be callable")
     if not isinstance(config, RequestConfig):
@@ -209,8 +178,6 @@ def request_with_retry(
 
 
 def validate_season(season: str) -> str:
-    """Return an NBA ``YYYY-YY`` season after validating its year rollover."""
-
     if not isinstance(season, str):
         raise ValueError("season must be a string in YYYY-YY form")
     match = _SEASON_PATTERN.fullmatch(season.strip())
@@ -224,8 +191,6 @@ def validate_season(season: str) -> str:
 
 
 def validate_season_type(season_type: str) -> str:
-    """Normalize supported spelling variants to an NBA season-type value."""
-
     if not isinstance(season_type, str):
         raise ValueError("season_type must be a string")
     key = re.sub(r"[\s_-]+", " ", season_type.strip()).casefold()
@@ -250,8 +215,6 @@ def season_type_slug(season_type: str) -> str:
 
 
 def normalize_game_id(game_id: str | int) -> str:
-    """Return a ten-character NBA game ID while preserving leading zeroes."""
-
     value = str(game_id).strip()
     if not value.isascii() or not value.isdigit() or len(value) > 10:
         raise ValueError("game_id must contain at most ten ASCII digits")
@@ -280,8 +243,6 @@ def dataset_path(
     game_id: str | int | None = None,
     extension: str | None = None,
 ) -> Path:
-    """Build a deterministic data or metadata path without creating it."""
-
     if layer not in VALID_LAYERS:
         allowed = ", ".join(sorted(VALID_LAYERS))
         raise ValueError(f"layer must be one of: {allowed}")
@@ -307,8 +268,6 @@ def dataset_path(
 
 
 def metadata_path(data_path: str | os.PathLike[str]) -> Path:
-    """Return the architecture-defined metadata sidecar for a data path."""
-
     path = Path(data_path)
     if path.name.endswith(".metadata.json"):
         return path
@@ -322,8 +281,6 @@ def metadata_path(data_path: str | os.PathLike[str]) -> Path:
 
 
 def ensure_data_directories(data_dir: str | os.PathLike[str] = DEFAULT_DATA_DIR) -> None:
-    """Create the three approved storage layers."""
-
     root = Path(data_dir)
     for layer in sorted(VALID_LAYERS):
         (root / layer).mkdir(parents=True, exist_ok=True)
@@ -350,8 +307,6 @@ def _atomic_replace(path: Path, writer: Callable[[Path], None]) -> Path:
 
 
 def save_dataframe(frame: pd.DataFrame, path: str | os.PathLike[str]) -> Path:
-    """Atomically save a DataFrame as CSV or Parquet based on its suffix."""
-
     if not isinstance(frame, pd.DataFrame):
         raise TypeError("frame must be a pandas DataFrame")
     destination = Path(path)
@@ -370,8 +325,6 @@ def save_dataframe(frame: pd.DataFrame, path: str | os.PathLike[str]) -> Path:
 
 
 def load_dataframe(path: str | os.PathLike[str]) -> pd.DataFrame:
-    """Load a CSV or Parquet DataFrame from disk."""
-
     source = Path(path)
     suffix = source.suffix.casefold()
     if suffix == ".csv":
@@ -412,16 +365,12 @@ def _write_json_atomic(path: Path, payload: Any) -> Path:
 
 
 def write_metadata(path: str | os.PathLike[str], metadata: Mapping[str, Any]) -> Path:
-    """Atomically write a JSON metadata object to the exact path supplied."""
-
     if not isinstance(metadata, Mapping):
         raise TypeError("metadata must be a mapping")
     return _write_json_atomic(Path(path), dict(metadata))
 
 
 def read_metadata(path: str | os.PathLike[str]) -> dict[str, Any]:
-    """Read a JSON metadata object and reject non-object documents."""
-
     with Path(path).open("r", encoding="utf-8") as stream:
         value = json.load(stream)
     if not isinstance(value, dict):
@@ -430,8 +379,6 @@ def read_metadata(path: str | os.PathLike[str]) -> dict[str, Any]:
 
 
 def sha256_file(path: str | os.PathLike[str]) -> str:
-    """Return the SHA-256 digest of a file without loading it all into memory."""
-
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -485,8 +432,6 @@ def build_metadata(
     rows: int | None = None,
     columns: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """Build metadata using the required Phase 1 fields."""
-
     dataset_name = _validated_segment(dataset, name="dataset")
     if not isinstance(source, str) or not source.strip():
         raise ValueError("source must be a non-empty string")
@@ -614,8 +559,6 @@ def validate_metadata(
     require_complete: bool = True,
     raise_on_error: bool = False,
 ) -> bool:
-    """Return whether metadata is cache-safe, optionally raising with details."""
-
     if not isinstance(metadata, Mapping):
         if raise_on_error:
             raise ValueError("metadata must be a mapping")
@@ -637,8 +580,6 @@ def save_dataset(
     *,
     metadata: Mapping[str, Any],
 ) -> Path:
-    """Atomically save data, then write a measured metadata sidecar."""
-
     if not isinstance(metadata, Mapping):
         raise TypeError("metadata must be a mapping")
     destination = save_dataframe(frame, path)
@@ -656,8 +597,6 @@ def load_cached_dataset(
     *,
     required_columns: Iterable[str] | None = None,
 ) -> pd.DataFrame | None:
-    """Load a dataset only when its file and metadata form a valid cache entry."""
-
     source = Path(path)
     sidecar = metadata_path(source)
     if not source.is_file() or not sidecar.is_file():
@@ -686,8 +625,6 @@ def configure_logging(
     *,
     log_file: str | os.PathLike[str] | None = None,
 ) -> logging.Logger:
-    """Configure and return the project logger without duplicating handlers."""
-
     logger = logging.getLogger("court_index")
     try:
         numeric_level = logging._nameToLevel[level.upper()] if isinstance(level, str) else int(level)

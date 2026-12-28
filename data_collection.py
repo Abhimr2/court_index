@@ -1,9 +1,3 @@
-"""Collect NBA player directories, player statistics, and tracking data.
-
-Raw collectors preserve provider column names. Canonical snake_case
-conversion belongs in :mod:`preprocessing`.
-"""
-
 from __future__ import annotations
 
 import re
@@ -34,11 +28,11 @@ SUPPORTED_SEASON_TYPES = ("Regular Season", "Playoffs")
 
 
 class AmbiguousPlayerError(LookupError):
-    """Raised when one exact normalized name identifies multiple players."""
+    pass
 
 
 class DatasetSchemaError(ValueError):
-    """Raised when a provider response omits required columns."""
+    pass
 
 
 EndpointFactory = Callable[..., Any]
@@ -124,8 +118,6 @@ _TRACKING_ALIASES = {
 
 
 def get_all_players() -> pd.DataFrame:
-    """Return the packaged historical NBA player directory."""
-
     frame = pd.DataFrame.from_records(nba_players.get_players()).rename(
         columns={"id": "player_id"}
     )
@@ -143,15 +135,11 @@ def get_all_players() -> pd.DataFrame:
 
 
 def get_active_players() -> pd.DataFrame:
-    """Return players marked active in the installed nba_api snapshot."""
-
     players = get_all_players()
     return players.loc[players["is_active"].fillna(False)].reset_index(drop=True)
 
 
 def get_teams() -> pd.DataFrame:
-    """Return the packaged current NBA team directory."""
-
     frame = pd.DataFrame.from_records(nba_teams.get_teams()).rename(
         columns={"id": "team_id"}
     )
@@ -172,8 +160,6 @@ def get_teams() -> pd.DataFrame:
 
 
 def find_player_id(name: str, *, active_only: bool = False) -> int:
-    """Resolve one exact case-insensitive, whitespace-normalized player name."""
-
     normalized = _normalize_person_name(name)
     directory = get_active_players() if active_only else get_all_players()
     matches = directory.loc[
@@ -199,8 +185,6 @@ def collect_traditional_stats(
     request_config: RequestConfig | None = None,
     endpoint_factory: EndpointFactory | None = None,
 ) -> pd.DataFrame:
-    """Collect and cache provider-faithful traditional season totals."""
-
     _validate_scope(season, season_type)
     parameters = {
         "season": season,
@@ -231,8 +215,6 @@ def collect_advanced_stats(
     request_config: RequestConfig | None = None,
     endpoint_factory: EndpointFactory | None = None,
 ) -> pd.DataFrame:
-    """Collect and cache provider-faithful advanced season totals."""
-
     _validate_scope(season, season_type)
     parameters = {
         "season": season,
@@ -263,8 +245,6 @@ def collect_player_game_logs(
     request_config: RequestConfig | None = None,
     endpoint_factory: EndpointFactory | None = None,
 ) -> pd.DataFrame:
-    """Collect and cache one provider-faithful row per player-game."""
-
     _validate_scope(season, season_type)
     parameters = {
         "season_nullable": season,
@@ -297,8 +277,6 @@ def collect_tracking_stats(
     request_config: RequestConfig | None = None,
     endpoint_factory: EndpointFactory | None = None,
 ) -> pd.DataFrame:
-    """Collect a supported supplementary tracking or hustle dataset."""
-
     _validate_scope(season, season_type)
     dataset_name = _normalize_tracking_dataset(dataset)
     spec = _TRACKING_SPECS[dataset_name]
@@ -359,8 +337,6 @@ def _collect_endpoint_dataset(
     transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
     metadata_extras: Callable[[pd.DataFrame], Mapping[str, Any]] | None = None,
 ) -> pd.DataFrame:
-    """Load a valid cache or fetch, validate, and atomically persist a table."""
-
     path = dataset_path(
         data_dir,
         "raw",

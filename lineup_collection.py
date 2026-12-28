@@ -1,12 +1,3 @@
-"""NBA lineup and possession collection for CourtIndex Phase 1.
-
-The recent NBA live feed is preferred because it exposes a possession team and
-separate substitution-in/substitution-out rows.  Stats PlayByPlayV3 remains a
-collection fallback, but V3-only games are explicitly marked unsupported when
-the missing fields make reconstruction ambiguous.  Missing lineups are never
-invented.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -176,7 +167,6 @@ def _safe_error(error: BaseException) -> str:
 
 
 def _invoke(fetcher: Callable[..., Any], **kwargs: Any) -> Any:
-    """Call an injected fetcher with the subset of keywords it declares."""
     try:
         signature = inspect.signature(fetcher)
     except (TypeError, ValueError):
@@ -305,7 +295,6 @@ def collect_game_ids(
     request_config: RequestConfig | None = None,
     fetcher: Callable[..., Any] | None = None,
 ) -> pd.DataFrame:
-    """Collect one deduplicated row per completed game."""
     season, season_type = _season(season), _season_type(season_type)
     config = request_config or RequestConfig()
     path = dataset_path(data_dir, "processed", "game_ids", season=season,
@@ -380,7 +369,6 @@ def collect_play_by_play(
     fetcher: Callable[..., Any] | None = None,
     prefer_live: bool = True,
 ) -> pd.DataFrame:
-    """Collect raw live PBP, falling back to Stats PlayByPlayV3."""
     game_id = _game_id(game_id)
     season = _season(season)
     season_type = _season_type(season_type)
@@ -523,7 +511,6 @@ def collect_box_score(
     fetcher: Callable[..., Any] | None = None,
     prefer_live: bool = True,
 ) -> pd.DataFrame:
-    """Collect player box data and attach official team score context."""
     game_id = _game_id(game_id)
     season = _season(season)
     season_type = _season_type(season_type)
@@ -628,8 +615,6 @@ def _range_period_starters(
     request_config: RequestConfig,
     refresh: bool,
 ) -> dict[int, dict[int, set[int]]]:
-    """Validate each period's opening five with short V3 range box scores."""
-
     path = dataset_path(
         data_dir, "raw", "period_starters", season=season,
         season_type=season_type, game_id=game_id, extension="parquet",
@@ -744,8 +729,6 @@ def _range_period_starters(
 
 
 def _team_context(box_score: pd.DataFrame) -> dict[str, Any]:
-    """Extract rosters, starters, team orientation, and final scores."""
-
     team_column = _column(box_score, "teamId", "TEAM_ID")
     player_column = _column(box_score, "personId", "PLAYER_ID")
     if team_column is None or player_column is None:
@@ -956,13 +939,6 @@ def reconstruct_possessions(
     season_type: str,
     game_date: Any = None,
 ) -> pd.DataFrame:
-    """Reconstruct auditable live-feed possession segments.
-
-    Stats V3 events are collected for history, but their missing possession and
-    substitution-in IDs make automatic ten-player reconstruction unsafe. Such
-    games return an explicit invalid record instead of a fabricated lineup.
-    """
-
     game_id, season, season_type = _game_id(game_id), _season(season), _season_type(season_type)
     if not isinstance(play_by_play, pd.DataFrame) or not isinstance(box_score, pd.DataFrame):
         raise TypeError("play_by_play and box_score must be pandas DataFrames")
@@ -1288,8 +1264,6 @@ def validate_possessions(
     *,
     valid_player_ids: Iterable[int] | None = None,
 ) -> pd.DataFrame:
-    """Return a non-mutating frame annotated with row-level lineup validity."""
-
     if not isinstance(frame, pd.DataFrame):
         raise TypeError("frame must be a pandas DataFrame")
     result = _finalize(frame)
@@ -1374,8 +1348,6 @@ def collect_game_possessions(
     period_starter_fetcher: Callable[..., Any] | None = None,
     valid_player_ids: Iterable[int] | None = None,
 ) -> pd.DataFrame:
-    """Collect, reconstruct, validate, and cache one game's observations."""
-
     game_id, season, season_type = _game_id(game_id), _season(season), _season_type(season_type)
     path = dataset_path(
         data_dir, "processed", "possessions", season=season,
@@ -1452,8 +1424,6 @@ def collect_season_possessions(
     period_starter_fetcher: Callable[..., Any] | None = None,
     valid_player_ids: Iterable[int] | None = None,
 ) -> pd.DataFrame:
-    """Collect a resumable season sample or full season one game at a time."""
-
     season, season_type = _season(season), _season_type(season_type)
     if limit_games is not None and (
         isinstance(limit_games, bool) or not isinstance(limit_games, int) or limit_games <= 0

@@ -1,5 +1,3 @@
-"""Exercise Phase 1 eligibility and the sign and exposure contracts."""
-
 import numpy as np
 import pandas as pd
 import pytest

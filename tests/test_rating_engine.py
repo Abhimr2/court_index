@@ -1,5 +1,3 @@
-"""Lock the provisional rating scale, rounding and ranking contracts."""
-
 import numpy as np
 import pandas as pd
 import pytest

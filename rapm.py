@@ -1,5 +1,3 @@
-"""Possession-weighted regularized adjusted plus-minus (RAPM)."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -44,7 +42,6 @@ def _check_index(player_index: Mapping[int, int], features: int) -> None:
 
 
 def _design(X: csr_matrix) -> csr_matrix:
-    """Check the ten entries used to derive counts and the centering correction."""
     matrix = csr_matrix(X)
     rows, columns = matrix.shape
     if not rows or columns < 20 or columns % 2:
@@ -72,7 +69,6 @@ def _design(X: csr_matrix) -> csr_matrix:
 
 
 def _center(model: Ridge) -> None:
-    """Center observed roles without changing fitted values. Unseen roles stay neutral."""
     n = len(model.offensive_possessions_)
     offense = model.raw_coef_[:n]
     defense = model.raw_coef_[n:]
@@ -87,7 +83,6 @@ def _center(model: Ridge) -> None:
 
 
 def train_rapm(X: csr_matrix, y: np.ndarray, weights: np.ndarray, alpha: float) -> Ridge:
-    """Fit weighted ridge on scoring rates, then center each role by possessions."""
     matrix = _design(X)
     targets = _vector(y, matrix.shape[0], "y")
     weights = _vector(weights, matrix.shape[0], "weights")
@@ -113,13 +108,11 @@ def train_rapm(X: csr_matrix, y: np.ndarray, weights: np.ndarray, alpha: float) 
 
 
 def extract_offensive_impact(model: Ridge, player_index: Mapping[int, int]) -> dict[int, float]:
-    """Return offensive points added per 100 possessions relative to the reference."""
     _check_index(player_index, len(model.coef_))
     return {player: float(model.coef_[i]) for player, i in player_index.items()}
 
 
 def extract_defensive_impact(model: Ridge, player_index: Mapping[int, int]) -> dict[int, float]:
-    """Return points prevented. The design already supplies the minus sign."""
     _check_index(player_index, len(model.coef_))
     n = len(player_index)
     return {player: float(model.coef_[n + i]) for player, i in player_index.items()}
@@ -128,7 +121,6 @@ def extract_defensive_impact(model: Ridge, player_index: Mapping[int, int]) -> d
 def calculate_total_impact(
     offense: Mapping[int, float], defense: Mapping[int, float]
 ) -> dict[int, float]:
-    """Add the two role estimates for each player ID."""
     if offense.keys() != defense.keys():
         raise ValueError("Offensive and defensive impacts must have the same player IDs")
     totals = {player: float(offense[player] + defense[player]) for player in offense}
@@ -138,7 +130,6 @@ def calculate_total_impact(
 
 
 def player_results(model: Ridge, player_index: Mapping[int, int]) -> pd.DataFrame:
-    """Summarize centered impacts and flag players with limited data on either side."""
     offense = extract_offensive_impact(model, player_index)
     defense = extract_defensive_impact(model, player_index)
     total = calculate_total_impact(offense, defense)
@@ -161,7 +152,6 @@ def player_results(model: Ridge, player_index: Mapping[int, int]) -> pd.DataFram
 
 
 def model_to_dict(model: Ridge, player_index: Mapping[int, int]) -> dict[str, Any]:
-    """Encode a prediction model as JSON-compatible numbers, lists and mappings."""
     _check_index(player_index, len(model.coef_))
     return {
         "format_version": FORMAT_VERSION,
@@ -184,7 +174,6 @@ def model_to_dict(model: Ridge, player_index: Mapping[int, int]) -> dict[str, An
 
 
 def model_from_dict(payload: Mapping[str, Any]) -> tuple[Ridge, dict[int, int]]:
-    """Restore a prediction model and check that centered and raw estimates agree."""
     if payload.get("format_version") != FORMAT_VERSION:
         raise ValueError("Unsupported CourtIndex RAPM format")
     try:

@@ -1,5 +1,3 @@
-"""Chronological, cold-start-aware evaluation for eligible CourtIndex possessions."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -27,7 +25,6 @@ DEFAULT_ALPHA = 1_000.0
 def chronological_split(
     frame: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Split near 60% and 80% of games, keeping each calendar date together."""
     if frame.empty or not {"game_id", "game_date"}.issubset(frame):
         raise ValueError("Chronological evaluation requires dated games.")
     ordered = frame.copy()
@@ -75,7 +72,6 @@ def _split_summary(frame: pd.DataFrame, training_index: dict[int, int]) -> dict[
 
 
 def _prediction_matrix(frame: pd.DataFrame, training_index: dict[int, int]) -> csr_matrix:
-    """Append new IDs only in a local copy, preserving every training column index."""
     extended = training_index.copy()
     for player_id in sorted(set(create_player_index(frame)) - training_index.keys()):
         extended[player_id] = len(extended)
@@ -92,7 +88,6 @@ def _predict(matrix: csr_matrix, coefficients: np.ndarray, intercept: float) -> 
 
 
 def predict_rapm(model: Ridge, player_index: dict[int, int], frame: pd.DataFrame) -> np.ndarray:
-    """Predict points per 100 using training effects and neutral unseen players."""
     if len(model.coef_) != 2 * len(player_index):
         raise ValueError("The player index size must match the fitted RAPM coefficients.")
     matrix = _prediction_matrix(frame, player_index)
@@ -102,15 +97,6 @@ def predict_rapm(model: Ridge, player_index: dict[int, int], frame: pd.DataFrame
 def _unadjusted_effects(
     matrix: csr_matrix, target: np.ndarray, weights: np.ndarray, league_average: float
 ) -> np.ndarray:
-    """Build a training-only on-court plus-minus benchmark.
-
-    For each player, subtract points allowed per 100 from points scored per
-    100 while on court. Use the training mean for an unobserved side. These
-    rates include the effects of the other nine players. Predict scoring as
-    the league mean plus half the difference of the two lineups' mean net
-    ratings. Halving puts the two-sided net differential on a one-sided
-    scoring scale. Each five-player mean contributes a factor of 1/5.
-    """
     signed_exposures = matrix.T @ weights
     on_court = np.full(matrix.shape[1], league_average, dtype=float)
     np.divide(matrix.T @ (target * weights), signed_exposures,
@@ -123,7 +109,6 @@ def _unadjusted_effects(
 def _metrics(
     actual: np.ndarray, predicted: np.ndarray, weights: np.ndarray
 ) -> dict[str, float | None]:
-    """Compute weighted errors. R-squared is undefined for a constant target."""
     errors = actual - predicted
     mse = float(np.average(errors**2, weights=weights))
     variance = float(np.average((actual - np.average(actual, weights=weights))**2, weights=weights))
@@ -137,7 +122,6 @@ def _metrics(
 def _test_metrics(
     test: pd.DataFrame, predictions: dict[str, np.ndarray]
 ) -> dict[str, Any]:
-    """Score eligible possessions and each team's eligible scoring rate per game."""
     actual, weights = build_target_vector(test), build_sample_weights(test)
     individual = {
         name: _metrics(actual, predicted, weights)
@@ -167,7 +151,6 @@ def _select_model(
     weights: np.ndarray,
     alpha: float | None,
 ) -> tuple[Ridge, dict[str, Any]]:
-    """Use validation RMSE alone to select a training-only model."""
     if alpha is not None and (not np.isfinite(alpha) or alpha <= 0):
         raise ValueError("alpha must be a finite positive number.")
     validation_matrix = _prediction_matrix(validation, training_index)
@@ -219,7 +202,6 @@ def _select_model(
 def _stability(
     train: pd.DataFrame, validation: pd.DataFrame, model: Ridge, index: dict[int, int]
 ) -> dict[str, Any]:
-    """Compare the same players before and after adding validation games."""
     development = pd.concat([train, validation], ignore_index=True)
     extended = create_player_index(development)
     refit = train_rapm(
@@ -250,7 +232,6 @@ def _stability(
 def evaluate_rapm(
     frame: pd.DataFrame, *, alpha: float | None = None
 ) -> tuple[float, dict[str, Any], Ridge, dict[int, int]]:
-    """Evaluate once on held-out dates. The returned model uses training games only."""
     train, validation, test = chronological_split(frame)
     index = create_player_index(train)
     matrix = build_design_matrix(train, index)

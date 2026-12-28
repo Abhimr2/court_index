@@ -1,5 +1,3 @@
-"""Command-line entry point for the CourtIndex Phase 1 data pipeline."""
-
 from __future__ import annotations
 
 import argparse
@@ -157,8 +155,6 @@ def _materialize_processed_player_data(
     season_type: str,
     data_dir: Path,
 ) -> dict[str, pd.DataFrame]:
-    """Create canonical player-season, team-split, and game-log datasets."""
-
     merged = merge_player_stats(
         traditional,
         advanced,

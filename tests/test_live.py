@@ -1,5 +1,3 @@
-"""Opt-in integration tests that contact external NBA data services."""
-
 from __future__ import annotations
 
 from pathlib import Path

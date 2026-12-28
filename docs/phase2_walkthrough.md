@@ -30,15 +30,15 @@ The terminal prints a short JSON object. Look at `run_mode`, `eligible_games`, `
 | `tests/test_train.py` | How to build a temporary cache, run the command and verify its outputs |
 | [Architecture](phase2_architecture.md) and [validation report](phase2_validation_report.md) | The precise rules and the evidence from running them |
 
-Read the functions in the order below. Line numbers refer to this implementation. Function names give you a stable place to search as files change.
+Follow the functions below in order. You can search for each name in your editor.
 
 ## 2. Load a table and decide which rows to trust
 
 In `train.py`, `build_parser` and `main` turn command-line flags into arguments for `run_training`. Running a Python file sets its `__name__` to `"__main__"`. The guard at the bottom lets a test import the functions without starting a training job.
 
-- **Lines 48–132** contain `_read_cache` and `load_possessions`. A DataFrame is a table with named columns. Each cached table has a JSON sidecar with its expected columns, row count, season and a file checksum. A changed file will fail that check. Per-game files take priority over duplicate copies in the season table. This avoided counting 415 rows twice.
-- **Lines 133–176** contain `_check_schedule` and `_player_directory`. The first compares eligible games with a cached schedule if available. The second makes an ID-to-name lookup. Names can repeat or change. IDs let you join tables without guessing.
-- **Lines 239–323** contain `run_training`. Follow the variables `raw`, `frame`, `bundle` and `ratings`. They hold the original table, the eligible rows, the saved model information and the final player table.
+- `_read_cache` and `load_possessions` verify and combine cached tables. A DataFrame is a table with named columns. Each cached table has a JSON sidecar with its expected columns, row count, season and a file checksum. A changed file will fail that check. Per-game files take priority over duplicate copies in the season table. This avoided counting 415 rows twice.
+- `_check_schedule` and `_player_directory` handle game and player identities. The first compares eligible games with a cached schedule if available. The second makes an ID-to-name lookup. Names can repeat or change. IDs let you join tables without guessing.
+- `run_training` coordinates the pipeline. Follow the variables `raw`, `frame`, `bundle` and `ratings`. They hold the original table, the eligible rows, the saved model information and the final player table.
 
 In `matrix_builder.py`, `filter_possessions` first checks for repeated keys. A single possession can have several observations if someone substitutes partway through. Imagine one row with a free throw and another row with the final lineup. Filtering out the first row too early could make the last lineup look responsible for the entire play. The function counts every segment first and removes the whole ambiguous possession.
 
@@ -50,7 +50,7 @@ Of 911 cached observations, 225 belonged to 110 multi-row possessions. Another 1
 
 The cached row is `0022400001:o7`, possession `0022400001:p7`. It has three points and one possession. The offensive lineup was Capela, Johnson, Daniels, Wallace and Risacher. Boston defended with Horford, Holiday, Brown, Tatum and White.
 
-In `matrix_builder.py` lines 115–177, four short functions give the model its inputs.
+In `matrix_builder.py`, four short functions give the model its inputs.
 
 1. `create_player_index` creates a dictionary. It sorts the unique IDs and assigns positions starting at zero. In the four-game descriptive fit, Johnson's ID `1630552` maps to position `54`. The position belongs to this particular fit.
 2. `build_design_matrix` converts the ten IDs to column numbers. The first `N` columns describe offense. The line `cols[:, 5:] += num_players` moves the last five slots into the defense block. With 71 indexed players, Johnson's defensive column would be `54 + 71 = 125` on a later Boston possession.
@@ -68,7 +68,7 @@ All remaining entries are zero. SciPy builds the matrix from row numbers, column
 
 ## 4. Fit effects and understand the signs
 
-In `rapm.py` lines 46–114, `_design` checks that each row has exactly five positive offense entries, five negative defense entries and no player on both sides. `train_rapm` passes the matrix, targets and weights to scikit-learn's `Ridge.fit`. Think of it as choosing one baseline and two numbers per player.
+In `rapm.py`, `_design` checks that each row has exactly five positive offense entries, five negative defense entries and no player on both sides. `train_rapm` passes the matrix, targets and weights to scikit-learn's `Ridge.fit`. Think of it as choosing one baseline and two numbers per player.
 
 ```text
 predicted scoring rate = baseline + five offense effects − five defense effects

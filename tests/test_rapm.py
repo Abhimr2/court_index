@@ -1,5 +1,3 @@
-"""Ridge regression checks with independently constructed five-on-five data."""
-
 import json
 
 import numpy as np
@@ -19,7 +17,6 @@ from rapm import (
 
 @pytest.fixture
 def synthetic_game():
-    """Generate exact linear scoring rates with independent rotations on both ends."""
     rng = np.random.default_rng(28)
     players = 14
     rows = 600

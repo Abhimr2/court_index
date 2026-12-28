@@ -1,5 +1,3 @@
-"""Fit CourtIndex from Phase 1 caches. This entry point never requests NBA data."""
-
 from __future__ import annotations
 
 import argparse
@@ -52,7 +50,6 @@ def _read_cache(
     season: str | None = None,
     season_type: str | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Check both the Phase 1 file digest and the requested dataset identity."""
     frame = load_cached_dataset(path, required_columns=columns)
     if frame is None:
         raise ValueError(
@@ -70,7 +67,6 @@ def _read_cache(
 def load_possessions(
     data_dir: Path, season: str, season_type: str
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Use each game's own file first, supplementing with aggregate-only games."""
     scope = dict(season=season, season_type=season_type)
     aggregate = dataset_path(data_dir, "processed", "possessions", **scope)
     paths = sorted(aggregate.parent.glob("possessions__*.parquet"))
@@ -133,7 +129,6 @@ def load_possessions(
 def _check_schedule(
     frame: pd.DataFrame, data_dir: Path, season: str, season_type: str, coverage: dict[str, Any]
 ) -> None:
-    """When available, cross-check game dates and teams against Phase 1's index."""
     path = dataset_path(data_dir, "processed", "game_ids", season=season, season_type=season_type)
     if not path.exists():
         coverage["indexed_games"] = None
@@ -177,7 +172,6 @@ def _player_directory(data_dir: Path) -> tuple[pd.DataFrame, str]:
 def _fit_and_evaluate(
     frame: pd.DataFrame, alpha: float | None
 ) -> tuple[dict[str, Any], pd.DataFrame]:
-    """Freeze test metrics before fitting the all-eligible descriptive model."""
     held_out = None
     if frame["game_date"].nunique() >= 3:
         selected, evaluation, train_model, train_index = evaluate_rapm(frame, alpha=alpha)
@@ -217,7 +211,6 @@ def _fit_and_evaluate(
 def _ratings_table(
     estimates: pd.DataFrame, directory: pd.DataFrame, season: str, season_type: str, mode: str
 ) -> pd.DataFrame:
-    """Join the descriptive effects to names and order the export columns."""
     names = estimates["player_id"].map(directory["full_name"])
     if names.astype("string").fillna("").str.strip().eq("").any():
         raise ValueError("A rated player has no name in the player directory. Check the players cache.")
@@ -244,7 +237,6 @@ def run_training(
     alpha: float | None = None,
     smoke_test: bool = False,
 ) -> dict[str, Any]:
-    """Train from local data and export a ranked CSV, its sidecar and a JSON model bundle."""
     season = validate_season(season)
     season_type = validate_season_type(season_type)
     data_dir = Path(data_dir)
@@ -322,7 +314,9 @@ def run_training(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Fit CourtIndex from Phase 1 caches. This entry point never requests NBA data."
+    )
     parser.add_argument("--season", default="2024-25", help="NBA season in YYYY-YY format")
     parser.add_argument("--season-type", default="Regular Season", help="Regular Season or Playoffs")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR, help="Phase 1 data root")

@@ -1,11 +1,3 @@
-"""Pure preprocessing and data-quality helpers for CourtIndex Phase 1.
-
-Raw endpoint tables deliberately retain provider columns.  Functions in this
-module return new DataFrames with canonical snake_case names, nullable pandas
-dtypes, and explicit quality flags.  They never fill an unknown value with
-zero and never guess a player, team, or lineup.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -140,8 +132,6 @@ _ADDITIVE_GAME_LOG_COLUMNS = (
 
 
 def _snake_case(value: Any) -> str:
-    """Convert one provider column label to a non-empty snake_case name."""
-
     text = str(value).strip()
     if not text:
         raise ValueError("column names must not be empty")
@@ -247,13 +237,6 @@ def standardize_columns(
     *,
     aliases: Mapping[str, str] | None = None,
 ) -> pd.DataFrame:
-    """Return a copy whose column labels are unique lowercase snake_case.
-
-    ``aliases`` may use either original or already-standardized names.  Alias
-    targets are standardized too.  Collisions raise instead of silently
-    overwriting a provider field.
-    """
-
     if not isinstance(frame, pd.DataFrame):
         raise TypeError("frame must be a pandas DataFrame")
     alias_map = dict(aliases or {})
@@ -278,12 +261,6 @@ def normalize_dtypes(
     *,
     dtype_map: Mapping[str, str | type] | None = None,
 ) -> pd.DataFrame:
-    """Return a snake_case copy with safe nullable dtypes where semantics are known.
-
-    Unknown provider fields are preserved rather than guessed.  Non-null
-    values that cannot be converted raise a ``ValueError``.
-    """
-
     output = standardize_columns(frame)
     # PlayerGameLogs calls the season field SEASON_YEAR; canonical processed
     # tables use one shared ``season`` key across aggregates and game logs.
@@ -338,8 +315,6 @@ def duplicate_rows(
     subset: Sequence[str] | None = None,
     keep: str | bool = False,
 ) -> pd.DataFrame:
-    """Return every row participating in a duplicate key, without dropping it."""
-
     output = standardize_columns(frame)
     canonical_subset = None if subset is None else [_snake_case(column) for column in subset]
     if canonical_subset is not None:
@@ -351,8 +326,6 @@ def duplicate_rows(
 
 
 def missing_value_report(frame: pd.DataFrame) -> pd.DataFrame:
-    """Describe missing values per column without changing the input table."""
-
     output = standardize_columns(frame)
     total = len(output)
     records = []
@@ -418,8 +391,6 @@ def merge_player_stats(
     keys: Sequence[str] | None = None,
     how: str = "outer",
 ) -> pd.DataFrame:
-    """Merge traditional and advanced tables at a declared ID-based grain."""
-
     left = _add_scope(traditional, season=season, season_type=season_type)
     right = _add_scope(advanced, season=season, season_type=season_type)
     if keys is None:
@@ -471,8 +442,6 @@ def combine_seasons(
     keys: Sequence[str] | None = None,
     allow_duplicates: bool = False,
 ) -> pd.DataFrame:
-    """Concatenate season tables while enforcing explicit seasons and key uniqueness."""
-
     prepared: list[pd.DataFrame] = []
     if isinstance(frames, Mapping):
         if seasons is not None:
@@ -511,8 +480,6 @@ def filter_as_of(
     *,
     date_column: str = "game_date",
 ) -> pd.DataFrame:
-    """Return only records known on/before ``as_of``; undated rows are excluded."""
-
     output = normalize_dtypes(frame)
     date_name = _snake_case(date_column)
     if date_name not in output:
@@ -596,15 +563,6 @@ def resolve_traded_player_rows(
     *,
     mode: str = "aggregate",
 ) -> pd.DataFrame:
-    """Make whole-season multi-team rows safe or replace them with log-derived splits.
-
-    ``mode='aggregate'`` preserves the total but clears the misleading final
-    team identity after copying it to ``source_team_*`` columns.
-    ``mode='team'`` requires game logs and replaces a multi-team season row
-    with team-specific traditional totals derived from those dated games.
-    Advanced values that cannot be derived from logs remain missing.
-    """
-
     stats = normalize_dtypes(season_stats)
     _require_columns(stats, ["player_id", "team_id"], name="season_stats")
     canonical_mode = mode.strip().casefold().replace("-", "_")
@@ -680,8 +638,6 @@ def add_league_relative_shooting(
     as_of: str | date | datetime | pd.Timestamp | None = None,
     date_column: str = "game_date",
 ) -> pd.DataFrame:
-    """Add weighted league TS/eFG baselines, differences, and 100-based indices."""
-
     output = normalize_dtypes(frame)
     if as_of is not None:
         output = filter_as_of(output, as_of, date_column=date_column)
@@ -771,8 +727,6 @@ def add_possession_adjusted_stats(
     as_of: str | date | datetime | pd.Timestamp | None = None,
     date_column: str = "game_date",
 ) -> pd.DataFrame:
-    """Add per-possession rates only where a positive denominator is known."""
-
     if per <= 0:
         raise ValueError("per must be positive")
     output = normalize_dtypes(frame)
@@ -834,8 +788,6 @@ def validate_lineup_observations(
     *,
     valid_player_ids: Iterable[int] | None = None,
 ) -> pd.DataFrame:
-    """Annotate RAPM observations with deterministic lineup validity reasons."""
-
     output = _canonical_lineup_columns(frame)
     required = [
         "game_id",
