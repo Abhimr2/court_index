@@ -1,6 +1,8 @@
 # CourtIndex
 
-CourtIndex is a transparent, reproducible NBA player-impact project. This repository currently implements Phase 1 only: data collection, storage, preprocessing, possession/lineup reconstruction, and validation. It does **not** calculate RAPM or player ratings yet.
+CourtIndex estimates NBA player impact from reconstructed possessions. Phase 1 collects and validates the data. Phase 2 fits offensive and defensive regularized adjusted plus-minus (RAPM), evaluates it on later games, and converts total impact to a provisional 40–99 rating.
+
+**Current evidence is limited to a four-game smoke test.** Every player in that export has insufficient data. The [validation report](docs/phase2_validation_report.md) gives the measured coverage and baseline comparisons.
 
 ## What Phase 1 collects
 
@@ -9,19 +11,19 @@ CourtIndex is a transparent, reproducible NBA player-impact project. This reposi
 - Player game logs
 - Supplementary tracking and hustle measures
 - Game IDs, play-by-play, and box scores
-- Auditable, ten-player possession observations for future RAPM work
+- Auditable, ten-player possession observations for RAPM
 
 The official NBA Stats interfaces accessed through `nba_api` are the primary source. Recent games can use the NBA Live feed for its explicit possession and substitution fields; Stats V3 is the historical fallback. Source provenance and collection completeness are saved with every dataset.
 
 ## Setup
 
-Python 3.11 or newer is recommended. The existing project environment can be updated with:
+Use Python 3.12 or newer for the pinned scientific packages. The local test run used Python 3.14.6. Update the existing environment with
 
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-To build a new environment instead:
+For a new environment, run
 
 ```bash
 python3 -m venv .venv
@@ -31,7 +33,42 @@ python3 -m venv .venv
 
 NBA endpoints can be slow or temporarily unavailable. CourtIndex paces uncached requests, uses bounded retries for transient failures, and reuses validated local caches. It does not bypass provider controls.
 
-## CLI
+## Train from the local cache
+
+From the repository root, activate the environment and train offline.
+
+```bash
+source .venv/bin/activate
+python train.py --season 2024-25
+```
+
+The CLI prints a JSON summary with coverage, exclusions, selected penalty, held-out metrics and output paths. A normal run writes the following files under the selected data root.
+
+| File | Contents |
+|---|---|
+| `processed/player-ratings/2024_25/regular_season/player-ratings.csv` | Descriptive season estimates, player names, possession counts, quality flags and ranks |
+| `metadata/player-ratings/2024_25/regular_season/player-ratings.metadata.json` | Phase 1 sidecar with dimensions, scope and CSV hash |
+| `metadata/rapm-model/2024_25/regular_season/rapm-model.json` | Held-out and descriptive fits, data provenance, evaluation, rating anchors and software versions |
+
+With fewer than 30 eligible games, 3,000 eligible observations or three distinct dates, the CLI automatically adds `-smoke` to both dataset names and filenames and flags every estimate as `insufficient_data`. These cutoffs are display safeguards. Clearing them does not establish reliability. Fewer than three dates also skips held-out evaluation. A flat validation search uses a documented fallback of 1,000.
+
+```bash
+python train.py --help
+python train.py --season 2024-25 --alpha 1000
+python train.py --season 2024-25 --data-dir data
+python train.py --season 2024-25 --smoke-test
+python -m pytest -q
+```
+
+Use `--alpha` to fix the penalty, `--data-dir` to change both input and output roots, and `--smoke-test` to force separate diagnostic files. Each run replaces the previous artifacts for the same scope and mode. See the [code walkthrough](docs/phase2_walkthrough.md) for a real possession and model reload example, and the [Phase 2 architecture](docs/phase2_architecture.md) for mathematical and data contracts.
+
+## Collect Phase 1 data
+
+To resume the full season when ready for a lengthy network job, run the following command without `--refresh`. The collector reuses validated per-game caches. Rerun training after collection.
+
+```bash
+python main.py --season 2024-25 --dataset possessions
+```
 
 The completed 2024-25 season is the default development target. Examples:
 
@@ -109,4 +146,4 @@ The default test run must never require network access. A passing mocked suite p
 - Full-season possession collection is request-heavy. Validate a small representative sample before expanding.
 - NBA.com terms restrict some uses of statistics and play-by-play. Commercial deployment requires legal/licensing review.
 
-Phase 2 should begin only after the validation report demonstrates RAPM-compatible possessions on representative completed games with documented exceptions.
+Full-season model validation remains open. Inspect game coverage, excluded possessions, unseen players, rating changes and both prediction baselines before drawing conclusions.

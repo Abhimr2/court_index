@@ -8,5 +8,7 @@ pyarrow>=22.0.0
 pytest>=9.0.0
 python-dateutil==4.0.0
 requests==2.34.2
+scikit-learn==1.10.0
+scipy==1.18.1
 tzdata==2026.6
 urllib3==2.8.1
