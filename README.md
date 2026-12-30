@@ -2,7 +2,9 @@
 
 CourtIndex estimates NBA player impact from reconstructed possessions. Phase 1 collects and validates the data. Phase 2 fits offensive and defensive regularized adjusted plus-minus (RAPM), evaluates it on later games, and converts total impact to a provisional 40–99 rating.
 
-**Current evidence is limited to a four-game smoke test.** Every player in that export has insufficient data. The [validation report](docs/phase2_validation_report.md) gives the measured coverage and baseline comparisons.
+Phase 3 forecasts next-season offensive and defensive RAPM from player statistics. **All Phase 3 training results so far are synthetic.** The [Phase 2 report](docs/phase2_validation_report.md) covers the four real games available for RAPM. Every player in that smoke test has insufficient data.
+
+Phase 4 combines those forecasts with later lineups to estimate Bayesian RAPM, uncertainty and overall ratings. **Only fictional Phase 4 ratings have been produced.** The [validation report](docs/phase4_validation_report.md) separates the offline software checks from the historical NBA evidence still needed.
 
 ## What Phase 1 collects
 
@@ -33,7 +35,59 @@ python3 -m venv .venv
 
 NBA endpoints can be slow or temporarily unavailable. CourtIndex paces uncached requests, uses bounded retries for transient failures, and reuses validated local caches. It does not bypass provider controls.
 
-## Train from the local cache
+## Prepare Phase 3 data
+
+The [Phase 3 data guide](docs/phase3_data_guide.md) lists all 47 predictors, date fields and next-season targets. These commands read local files or generate fictional data. Neither fits a model.
+
+```bash
+.venv/bin/python feature_builder.py --synthetic
+.venv/bin/python feature_builder.py --season 2024-25
+```
+
+The synthetic development file has 2,520 player-period rows with mock next-season outcomes. The real snapshot has 569 players and no labels. Building a real training table requires a verified Phase 2 export from the following season. The builder never substitutes smoke-test ratings or synthetic labels for missing NBA data.
+
+## Train and use the Phase 3 statistical models
+
+Run from the repository root after installing the dependencies. The training command selects a separate winner for each side using validation MAE. It writes a new directory with both pipelines, `metadata.json` and `explanations.json`. The JSON summary includes the new directory path.
+
+```bash
+source .venv/bin/activate
+python train_statistical.py --synthetic
+```
+
+Copy the printed `model_dir` into `MODEL_DIR`, then run inference.
+
+```bash
+MODEL_DIR="models/phase3/synthetic/REPLACE_WITH_RUN_ID"
+python statistical_inference.py --synthetic \
+  --model-dir "$MODEL_DIR" \
+  --input data/processed/phase3-synthetic/phase3-synthetic.parquet \
+  --output data/processed/statistical-priors-synthetic/statistical-priors-synthetic.parquet
+```
+
+The CLI skips cutoffs before the saved pair's last training label became available. Synthetic inference requires `--synthetic` and matching fictional data. Output contains point estimates and provenance. No NBA ratings or prior variances are generated.
+
+For real data, first build a labeled panel with `feature_builder.py --training-seasons` and matching Phase 2 inputs for each subsequent season. Then use `python train_statistical.py --real`. The default split reserves one whole season for validation and two for testing. It needs at least four labeled observation seasons. Use `--validation-seasons` and `--test-seasons` to change the counts. The real feature snapshot alone cannot train these models.
+
+Use `--n-jobs` for parallel searches, `--permutation-repeats` for validation shuffles and `--shap` for a sampled explanation if the optional `shap` package is installed. The default run needs no SHAP dependency. Only load joblib files you trust.
+
+See the [walkthrough](docs/phase3_walkthrough.md), [architecture](docs/phase3_architecture.md) and [validation report](docs/phase3_validation_report.md) for the Python API, measured errors, multicollinearity and limitations.
+
+## Run Phase 4 Bayesian RAPM
+
+Use the trusted Phase 3 model directory from the preceding step. The following command runs offline. It rebuilds the full fictional roster as of the prior cutoff and simulates 12,000 later possessions. No separate prior export is needed.
+
+```bash
+python train_bayesian.py --synthetic --model-dir "$MODEL_DIR" --season 2024-25 --seed 42
+```
+
+CourtIndex tunes three regression penalties independently by weighted validation RMSE. It compares all three models with a league scoring baseline on the same later dates. The saved varying-prior model uses training and validation possessions through the development cutoff. A test-only debut never enters the saved roster.
+
+The command prints a new `model_dir` under `models/phase4/synthetic/`. Each run contains `metadata.json`, `posterior.npz`, `ratings.parquet` and its cache sidecar. To read a run in Python, use `bayesian_artifacts.load_artifacts(path, synthetic=True)`. The default loader accepts real runs only.
+
+Real mode requires a genuine Phase 3 pair, a verified earlier snapshot, complete possession coverage and earlier out-of-sample forecast errors with label-error variances. The [walkthrough](docs/phase4_walkthrough.md) gives the commands and exact schema. The [architecture](docs/phase4_architecture.md) explains the Gaussian assumptions, role centering, covariance and static Phase 5 input.
+
+## Train Phase 2 RAPM from the local cache
 
 From the repository root, activate the environment and train offline.
 
