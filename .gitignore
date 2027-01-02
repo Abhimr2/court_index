@@ -18,6 +18,10 @@ data/processed/**
 data/metadata/**
 models/phase3/**
 models/phase4/**
+models/phase5/**
+models/phase6/**
+reports/phase6/**
+outputs/ratings/**
 
 # Keep empty storage directories when their placeholders are tracked.
 !data/raw/.gitkeep

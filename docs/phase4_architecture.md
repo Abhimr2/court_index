@@ -93,6 +93,8 @@ The terms cover coefficient uncertainty, the free intercept and a new scoring ob
 
 ## Phase 5 handoff
 
+The [Phase 5 pipeline](phase5_architecture.md) consumes the raw posterior, covariance and scoring intercept. It verifies the earlier evidence, imports the exposure and initializes processed possession IDs. It then starts filtering strictly after this cutoff.
+
 The [saved run](phase4_walkthrough.md#read-a-saved-run) is one static snapshot. Its observation date is the inclusive end of the development games. The earlier prior date and UTC artifact creation timestamp have separate meanings. Treat the combination of run ID, provenance, season, cutoff, model version and player ordering as part of the state.
 
 For a future consumer, keep the centered posterior and full cross-player covariance together. Align both coefficient halves and both covariance axes by stable player ID when changing rosters. Use raw arrays with the original design convention for likelihood calculations. Centering removes information about role means. Do not invert the centered covariance as though it had full rank. Any later update must exclude all games already used in this snapshot. Phase 4 supplies no transition model, process variance or time update.

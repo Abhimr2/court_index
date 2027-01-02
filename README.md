@@ -2,9 +2,24 @@
 
 CourtIndex estimates NBA player impact from reconstructed possessions. Phase 1 collects and validates the data. Phase 2 fits offensive and defensive regularized adjusted plus-minus (RAPM), evaluates it on later games, and converts total impact to a provisional 40–99 rating.
 
-Phase 3 forecasts next-season offensive and defensive RAPM from player statistics. **All Phase 3 training results so far are synthetic.** The [Phase 2 report](docs/phase2_validation_report.md) covers the four real games available for RAPM. Every player in that smoke test has insufficient data.
+Phase 3 forecasts next-season offensive and defensive RAPM from player statistics. Phase 4 uses those forecasts as priors for later lineup evidence. Phase 5 tracks player impact over time and preserves covariance across players.
 
-Phase 4 combines those forecasts with later lineups to estimate Bayesian RAPM, uncertainty and overall ratings. **Only fictional Phase 4 ratings have been produced.** The [validation report](docs/phase4_validation_report.md) separates the offline software checks from the historical NBA evidence still needed.
+## Phase 6.8 historical NBA pipeline
+
+The [historical validation report](docs/phase6_validation_report.md) covers **2,257,835 eligible possessions in 12,472 regular-season games** from October 2016 through December 30, 2026. Model selection uses 2024–25. The held-out benchmark covers all 1,230 games in 2025–26. The following partial season updates the ratings separately. Eligibility filters disproportionately exclude free throws, so the scoring results describe the verified subset.
+
+From the repository root with the environment below, use
+
+```bash
+.venv/bin/python phase6.py collect --real
+.venv/bin/python phase6.py run --real
+.venv/bin/python phase6.py run --synthetic
+.venv/bin/python -m pytest -q -m "not live"
+```
+
+Only collection and explicit updates need network access. The real run requires verified local inputs. Check `reports/phase6/real/ratings.json` for the latest CSV, historical Parquet and reference distribution paths. Treat the exported ratings as research estimates. Earlier reports describe the data available when those phases were developed.
+
+See the [integration guide](docs/phase6_integration.md), [model methodology](docs/model_methodology.md), [rating methodology](docs/rating_methodology.md) and [data dictionary](docs/data_dictionary.md).
 
 ## What Phase 1 collects
 
@@ -44,7 +59,7 @@ The [Phase 3 data guide](docs/phase3_data_guide.md) lists all 47 predictors, dat
 .venv/bin/python feature_builder.py --season 2024-25
 ```
 
-The synthetic development file has 2,520 player-period rows with mock next-season outcomes. The real snapshot has 569 players and no labels. Building a real training table requires a verified Phase 2 export from the following season. The builder never substitutes smoke-test ratings or synthetic labels for missing NBA data.
+The original synthetic development file has 2,520 player-period rows with mock next-season outcomes. The standalone 2024–25 snapshot has 569 players. The legacy training builder requires a verified Phase 2 export from the following season. The Phase 6 entry point above constructs its own subsequent-season RAPM labels with the same sparse estimator.
 
 ## Train and use the Phase 3 statistical models
 
@@ -86,6 +101,20 @@ CourtIndex tunes three regression penalties independently by weighted validation
 The command prints a new `model_dir` under `models/phase4/synthetic/`. Each run contains `metadata.json`, `posterior.npz`, `ratings.parquet` and its cache sidecar. To read a run in Python, use `bayesian_artifacts.load_artifacts(path, synthetic=True)`. The default loader accepts real runs only.
 
 Real mode requires a genuine Phase 3 pair, a verified earlier snapshot, complete possession coverage and earlier out-of-sample forecast errors with label-error variances. The [walkthrough](docs/phase4_walkthrough.md) gives the commands and exact schema. The [architecture](docs/phase4_architecture.md) explains the Gaussian assumptions, role centering, covariance and static Phase 5 input.
+
+## Run Phase 5 dynamic ratings
+
+From the repository root, set `P4` to the verified Phase 4 model directory. The example below uses the local synthetic run. On a fresh checkout, use the `model_dir` printed by the preceding step.
+
+```bash
+source .venv/bin/activate
+P4=models/phase4/synthetic/20261229T211618011698Z
+python train_dynamic.py --synthetic --phase4-dir "$P4" --seed 43
+```
+
+The printed `checkpoint_dir` contains the raw filter state, historical centered ratings, cache sidecar and experiment metadata. Pass `--checkpoint-every 2` to save at validation end and every two test dates. Resume with the same Phase 4 bundle and `--resume CHECKPOINT_DIR`. A complete checkpoint returns the stored summary.
+
+Use `dynamic_artifacts.load_checkpoint(path, synthetic=True)` to read a fictional checkpoint. The [walkthrough](docs/phase5_walkthrough.md) demonstrates loading the historical table and forecasting a week ahead. The real workflow requires a verified real Phase 4 posterior, the same underlying possession evidence and later dated games. No data collection runs during training.
 
 ## Train Phase 2 RAPM from the local cache
 
@@ -200,4 +229,4 @@ The default test run must never require network access. A passing mocked suite p
 - Full-season possession collection is request-heavy. Validate a small representative sample before expanding.
 - NBA.com terms restrict some uses of statistics and play-by-play. Commercial deployment requires legal/licensing review.
 
-Full-season model validation remains open. Inspect game coverage, excluded possessions, unseen players, rating changes and both prediction baselines before drawing conclusions.
+The current historical benchmark covers one held-out season. Broader claims require independent seasons, better coverage of substitution-heavy plays and further interval checks.

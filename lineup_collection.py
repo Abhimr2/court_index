@@ -1237,7 +1237,7 @@ def reconstruct_possessions(
         )
         for team in teams
     }
-    score_reconciled = bool(official_scores) and all(
+    score_reconciled = len(teams) == 2 and set(official_scores) == set(teams) and all(
         reconstructed_scores.get(team) == score
         for team, score in official_scores.items()
     )

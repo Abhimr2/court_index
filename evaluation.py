@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from numbers import Integral
 from typing import Any
 
 import numpy as np
@@ -16,6 +17,12 @@ from matrix_builder import (
 )
 from rapm import player_results, train_rapm
 from rating_engine import impact_to_overall
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score
+)
+from sklearn.linear_model import LinearRegression
 
 
 ALPHA_GRID = (1.0, 10.0, 100.0, 1_000.0, 10_000.0)
@@ -254,3 +261,302 @@ def evaluate_rapm(
     report["training_average_per_100"] = league_average
     report["stability"] = _stability(train, validation, model, index)
     return float(model.alpha), report, model, index
+
+def _weighted_midrank(values, weights):
+    # A tied group occupies its total weight in the ranked population.
+    _, inverse = np.unique(values, return_inverse=True)
+    mass = np.bincount(inverse, weights=weights)
+    return (np.cumsum(mass) - mass / 2)[inverse]
+
+
+def _weighted_correlation(x, y, weights):
+    x = x - np.average(x, weights=weights)
+    y = y - np.average(y, weights=weights)
+    return np.clip(np.sum(weights * x * y) / np.sqrt(
+        np.sum(weights * x**2) * np.sum(weights * y**2)
+    ), -1, 1)
+
+
+def evaluate_predictions(y_true, y_pred, weights=None):
+    y_true, y_pred = np.asarray(y_true, dtype=float), np.asarray(y_pred, dtype=float)
+    weights = np.ones_like(y_true) if weights is None else np.asarray(weights, dtype=float)
+    if (y_true.ndim != 1 or not y_true.size or not y_true.shape == y_pred.shape == weights.shape
+            or not all(np.isfinite(v).all() for v in (y_true, y_pred, weights))
+            or (weights <= 0).any() or not np.isfinite(weights.sum())):
+        raise ValueError("Expected aligned, nonempty finite observations with positive weights.")
+    mae = mean_absolute_error(y_true, y_pred, sample_weight=weights)
+    rmse = np.sqrt(mean_squared_error(y_true, y_pred, sample_weight=weights))
+    r2 = np.nan if np.ptp(y_true) == 0 else r2_score(y_true, y_pred, sample_weight=weights)
+    pearson = spearman = np.nan
+    if np.ptp(y_true) != 0 and np.ptp(y_pred) != 0:
+        pearson = _weighted_correlation(y_true, y_pred, weights)
+        spearman = _weighted_correlation(
+            _weighted_midrank(y_true, weights), _weighted_midrank(y_pred, weights), weights,
+        )
+    return {
+        "mae": float(mae),
+        "rmse": float(rmse),
+        "r2": float(r2),
+        "pearson": float(pearson),
+        "spearman": float(spearman)
+    }
+
+def create_walk_forward_splits(
+    df,
+    date_column="date",
+    initial_train_days=30,
+    validation_days=7
+):
+    if any(isinstance(n, bool) or not isinstance(n, Integral) or n <= 0
+           for n in (initial_train_days, validation_days)):
+        raise ValueError("Window lengths must be positive.")
+
+    df = df.copy()
+
+    df[date_column] = pd.to_datetime(df[date_column])
+
+    if df.empty or df[date_column].isna().any():
+        raise ValueError("Dates cannot be missing.")
+
+    df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
+
+    splits = []
+
+    start_date = df[date_column].min().normalize()
+    end_date = df[date_column].max()
+
+    train_end = start_date + pd.Timedelta(
+        days=initial_train_days
+    )
+
+    while train_end <= end_date:
+
+        val_end = train_end + pd.Timedelta(
+            days=validation_days
+        )
+
+        train_df = df[
+            df[date_column] < train_end
+        ]
+
+        val_df = df[
+            (df[date_column] >= train_end) &
+            (df[date_column] < val_end)
+        ]
+
+        if not train_df.empty and not val_df.empty:
+            splits.append((train_df, val_df))
+
+        train_end = val_end
+
+    return splits
+
+def walk_forward_validate(
+    df,
+    prediction_function,
+    target_column,
+    date_column="date",
+    initial_train_days=30,
+    validation_days=7
+):
+    splits = create_walk_forward_splits(
+        df,
+        date_column=date_column,
+        initial_train_days=initial_train_days,
+        validation_days=validation_days
+    )
+
+    results = []
+
+    for i, (train_df, val_df) in enumerate(splits):
+
+        X_val = val_df.drop(columns=[target_column])
+
+        y_pred = prediction_function(train_df, X_val)
+
+        y_true = val_df[target_column].to_numpy()
+
+        metrics = evaluate_predictions(y_true, y_pred)
+
+        results.append({
+            "split": i + 1,
+            "train_size": len(train_df),
+            "validation_size": len(val_df),
+            "train_end": train_df[date_column].max(),
+            "validation_start": val_df[date_column].min(),
+            "validation_end": val_df[date_column].max(),
+            **metrics
+        })
+
+    return pd.DataFrame(results)
+
+def example_prediction_function(train_df, val_df):
+
+    model = LinearRegression()
+
+    X_train = train_df[["feature"]]
+    y_train = train_df["target"]
+
+    X_val = val_df[["feature"]]
+
+    model.fit(X_train, y_train)
+
+    return model.predict(X_val)
+
+def summarize_walk_forward_results(results):
+
+    metric_columns = [
+        "mae",
+        "rmse",
+        "r2",
+        "pearson",
+        "spearman"
+    ]
+
+    if results.empty:
+        raise ValueError("No evaluation results available.")
+
+    summary = []
+
+    for metric in metric_columns:
+
+        values = results[metric]
+
+        summary.append({
+            "metric": metric,
+            "mean": values.mean(),
+            "std": values.std(),
+            "median": values.median(),
+            "min": values.min(),
+            "max": values.max(),
+            "valid_splits": values.count()
+        })
+
+    return pd.DataFrame(summary)
+
+def mean_baseline(train_df, val_df, target_column):
+
+    historical_mean = train_df[target_column].mean()
+
+    predictions = np.full(len(val_df), historical_mean)
+
+    return predictions
+
+def compare_models(
+    df,
+    models,
+    target_column,
+    date_column="date",
+    initial_train_days=30,
+    validation_days=7
+):
+    if not models:
+        raise ValueError("At least one candidate model is required.")
+    comparison = []
+
+    # Iterate through every model
+    for model_name, prediction_function in models.items():
+
+        # Perform walk-forward validation
+        results = walk_forward_validate(
+            df=df,
+            prediction_function=prediction_function,
+            target_column=target_column,
+            date_column=date_column,
+            initial_train_days=initial_train_days,
+            validation_days=validation_days
+        )
+
+        if results.empty:
+            raise ValueError("Chronological data is insufficient for a training window.")
+        # Macro-average over validation windows. Phase 6 also reports pooled metrics.
+        comparison.append({
+            "model": model_name,
+            "mae": results["mae"].mean(),
+            "rmse": results["rmse"].mean(),
+            "r2": results["r2"].mean(),
+            "pearson": results["pearson"].mean(),
+            "spearman": results["spearman"].mean()
+        })
+
+    # Rank models by lowest prediction error
+    return pd.DataFrame(comparison).sort_values(
+        "mae"
+    ).reset_index(drop=True)
+
+def calculate_improvement(comparison, baseline_name="Mean Baseline"):
+
+    # Copy the DataFrame to preserve the original
+    comparison = comparison.copy()
+
+    # Locate the baseline model
+    baseline = comparison[
+        comparison["model"] == baseline_name
+    ]
+
+    if len(baseline) != 1:
+        raise ValueError("Expected exactly one baseline model.")
+
+    # Extract baseline errors
+    baseline_mae = baseline["mae"].iloc[0]
+    baseline_rmse = baseline["rmse"].iloc[0]
+
+    if baseline_mae <= 0 or baseline_rmse <= 0:
+        raise ValueError("Baseline errors must be positive.")
+
+    # Calculate percentage improvements
+    comparison["mae_improvement_pct"] = (
+        (baseline_mae - comparison["mae"]) / baseline_mae
+    ) * 100
+
+    comparison["rmse_improvement_pct"] = (
+        (baseline_rmse - comparison["rmse"]) / baseline_rmse
+    ) * 100
+
+    return comparison
+
+if __name__ == "__main__":
+
+    rng = np.random.default_rng(42)
+
+    features = rng.normal(0, 1, 100)
+
+    df = pd.DataFrame({
+        "date": pd.date_range(
+            start="2024-10-22",
+            periods=100,
+            freq="D"
+        ),
+        "feature": features,
+        "target": 3 * features + rng.normal(0, 0.5, 100)
+    })
+
+    models = {
+        "Mean Baseline": lambda train, val: mean_baseline(
+            train, val, "target"
+        ),
+        "Linear Regression": example_prediction_function
+    }
+
+    comparison = compare_models(
+        df=df,
+        models=models,
+        target_column="target"
+    )
+
+    print("\nModel Comparison:")
+    print(comparison.to_string(index=False))
+
+    comparison = calculate_improvement(comparison)
+
+    print("\nModel Improvement:")
+
+    print(
+        comparison[
+            [
+                "model",
+                "mae_improvement_pct",
+                "rmse_improvement_pct"
+            ]
+        ].round(2).to_string(index=False)
+    )

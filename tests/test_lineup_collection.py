@@ -239,6 +239,15 @@ def test_stats_v3_without_explicit_possession_is_invalid_not_guessed() -> None:
     assert "unsupported_stats_v3" in result.loc[0, "invalid_reason"]
 
 
+def test_one_official_team_score_cannot_reconcile_both_sides():
+    box = _box_score()
+    box.loc[box.teamId.eq(20), "teamScore"] = None
+    rows = lc.reconstruct_possessions(_basic_events(), box, game_id="0022400061",
+                                      season="2024-25", season_type="Regular Season")
+    assert not rows.attrs["score_reconciled"]
+    assert not rows.valid.any()
+
+
 def test_official_score_mismatch_invalidates_all_rows() -> None:
     result = lc.reconstruct_possessions(
         _basic_events(),

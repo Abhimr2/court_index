@@ -94,6 +94,8 @@ The first row is the highest ranked player. Their coefficient position comes fro
 
 Read `offensive_rapm` and `defensive_rapm` as points added and points prevented per 100 possessions. `offensive_std`, `defensive_std` and `total_std` describe posterior spread on that scale. `lower_bound` and `upper_bound` are 95% bounds for total RAPM. `overall_rating` applies the Phase 2 curve to the mean total. `offensive_prior_available` and `defensive_prior_available` indicate usable forecasts by side. `prior_available` requires both. Retain the side-specific and total possession counts, `sample_quality`, `dataset_provenance`, `model_version` and `is_synthetic` when passing ratings downstream.
 
+The [Phase 5 walkthrough](phase5_walkthrough.md) shows how to use this same directory for dated updates, checkpoints and forecasts. It reproduces the centered Phase 4 ratings at the starting cutoff.
+
 ## Prepare a genuine run
 
 Use this template only after assembling the required historical inputs. `--season` identifies the **possession update** season. `--data-dir` points to the CourtIndex cache root.
